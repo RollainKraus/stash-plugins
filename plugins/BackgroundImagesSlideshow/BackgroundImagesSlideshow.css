@@ -77,6 +77,19 @@
     cursor: pointer;
 }
 
+/*
+ * Stash hides .nav-utility buttons in the top navbar below 576px and moves
+ * its built-in ones into the hamburger menu. This control is only mounted in
+ * .navbar-buttons, so re-show it there on phones instead of losing it.
+ * Higher specificity than Stash's `.top-nav .navbar-buttons .nav-utility`
+ * hide rule wins regardless of stylesheet order.
+ */
+@media (max-width: 575.98px) {
+    .top-nav .navbar-buttons .nav-utility.background-images-slideshow__view {
+        display: inline-flex;
+    }
+}
+
 .background-images-slideshow__view[data-background-mode="disabled"] {
     opacity: 0.55;
 }

@@ -27,6 +27,10 @@
     const AUTO_COLUMN_MIN_WIDTH = 20;
     const AUTO_COLUMN_MAX_WIDTH = 60;
     const SLIDESHOW_IMAGE_LIMIT = 50;
+    // Default viewport width (px) at or below which the background collapses
+    // to a single full-width column. Configurable via mobileSingleColumnWidth;
+    // setting that to 0 disables the behavior.
+    const DEFAULT_MOBILE_SINGLE_COLUMN_WIDTH_PX = 768;
 
     const state = {
         root: null,
@@ -70,6 +74,12 @@
         scenePlayAttempt: 0,
         reducedMotionQuery: null,
         lastRouteKey: '',
+        configuredColumnCount: DEFAULT_COLUMN_COUNT,
+        configuredColumnWidthMode: COLUMN_WIDTH_MODE_EQUAL,
+        configuredColumnWidths: [],
+        configuredColumnBlendWidth: DEFAULT_COLUMN_BLEND_WIDTH,
+        mobileSingleColumnWidthPx: DEFAULT_MOBILE_SINGLE_COLUMN_WIDTH_PX,
+        mobileQuery: null,
     };
 
     const validBackgroundModes = new Set([
@@ -154,6 +164,37 @@
         }
     };
 
+    /**
+     * Copy the user's configured column settings into the effective values,
+     * collapsing to a single full-width column on viewports at or below the
+     * mobileSingleColumnWidth threshold (0 disables the behavior).
+     */
+    const applyColumnConfiguration = () => {
+        const thresholdPx = state.mobileSingleColumnWidthPx;
+        const useMobileLayout =
+            thresholdPx > 0 &&
+            (state.mobileQuery?.matches ?? window.innerWidth <= thresholdPx);
+
+        if (useMobileLayout) {
+            state.columnCount = 1;
+            state.columnWidthMode = COLUMN_WIDTH_MODE_EQUAL;
+            state.columnWidths = getEqualColumnWidths(1);
+            state.columnBlendWidth = 0;
+        } else {
+            state.columnCount = state.configuredColumnCount;
+            state.columnWidthMode = state.configuredColumnWidthMode;
+            state.columnWidths = state.configuredColumnWidths;
+            state.columnBlendWidth = state.configuredColumnBlendWidth;
+        }
+
+        if (state.root) {
+            state.root.style.setProperty(
+                '--background-images-slideshow-column-blend-width',
+                `${Math.max(0, state.columnBlendWidth)}px`
+            );
+        }
+    };
+
     const getEqualColumnWidths = (count) => {
         const width = 100 / Math.max(1, count);
         return Array.from({ length: Math.max(1, count) }, () => width);
@@ -225,21 +266,31 @@
                 Math.max(0, state.slideshowDurationMs - 500)
             );
         }
-        state.columnCount = Math.round(
+        const configuredColumnCount = Math.round(
             getConfigNumber(config.backgroundColumns, DEFAULT_COLUMN_COUNT, 1, 3)
         );
         const columnWidthConfig = getColumnWidthConfig(
             config.backgroundColumnWidths,
-            state.columnCount
+            configuredColumnCount
         );
-        state.columnWidthMode = columnWidthConfig.mode;
-        state.columnWidths = columnWidthConfig.widths;
-        state.columnBlendWidth = getConfigNumber(
+        const configuredColumnBlendWidth = getConfigNumber(
             config.backgroundColumnBlendWidth,
             DEFAULT_COLUMN_BLEND_WIDTH,
             0,
             800
         );
+        state.configuredColumnCount = configuredColumnCount;
+        state.configuredColumnWidthMode = columnWidthConfig.mode;
+        state.configuredColumnWidths = columnWidthConfig.widths;
+        state.configuredColumnBlendWidth = configuredColumnBlendWidth;
+        const mobileSingleColumnWidth = Number.parseInt(
+            String(config.mobileSingleColumnWidth ?? '').trim(),
+            10
+        );
+        state.mobileSingleColumnWidthPx = Number.isFinite(mobileSingleColumnWidth)
+            ? Math.min(Math.max(0, mobileSingleColumnWidth), 3840)
+            : DEFAULT_MOBILE_SINGLE_COLUMN_WIDTH_PX;
+        applyColumnConfiguration();
         const backgroundAdjustments = parseBackgroundAdjustments(config.backgroundAdjustments);
         state.backgroundOpacity = backgroundAdjustments.opacity;
         state.backgroundBrightness = backgroundAdjustments.brightness;
@@ -268,6 +319,7 @@
         setupViewBackgroundButton();
         installHeaderObserver();
         installSceneVideoHandlers();
+        installMobileColumnWatcher();
         applyBackgroundDisplayMode();
 
         if (state.entityId) {
@@ -476,6 +528,32 @@
 
         hooks.navigationListener = onAppNavigation;
         window.addEventListener(NAVIGATION_EVENT, hooks.navigationListener);
+    };
+
+    /** Re-render the background when crossing the mobile single-column breakpoint. */
+    const installMobileColumnWatcher = () => {
+        if (state.mobileSingleColumnWidthPx <= 0) return;
+
+        const query = window.matchMedia(
+            `(max-width: ${state.mobileSingleColumnWidthPx - 0.02}px)`
+        );
+        state.mobileQuery = query;
+
+        const onChange = () => {
+            applyColumnConfiguration();
+            clearSlideshowTimer();
+            setBackground(getColumnImages(state.activeImageIndex), true);
+            if (state.slideshowDurationMs > 0 && state.activeImages.length > 1) {
+                scheduleNextSlide();
+            }
+        };
+
+        if (query.addEventListener) {
+            query.addEventListener('change', onChange);
+        } else if (query.addListener) {
+            // Older Safari.
+            query.addListener(onChange);
+        }
     };
 
     const installHeaderObserver = () => {

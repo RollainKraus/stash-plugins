@@ -1,6 +1,6 @@
 name: "Background Images Slideshow"
 description: "Fork of Background Images, credit goes to original uploader. Displays background images with optional slideshow."
-version: 1.1.1
+version: 1.1.3
 ui:
   css:
     - BackgroundImagesSlideshow.css
@@ -62,4 +62,8 @@ settings:
   backgroundColumnBlendWidth:
     displayName: Column Blend Width Pixels
     description: Width in pixels to softly blend seams between columns. 0 for hard edges. Default 160.
+    type: NUMBER
+  mobileSingleColumnWidth:
+    displayName: Single Column On Mobile Width (px)
+    description: Viewports at or below this width in pixels render a single full-width column regardless of the column count, widths, and blend settings above. Set to 0 to disable this behavior. Default 768.
     type: NUMBER
